@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US Education Choropleth</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0f0e0c;
+    --paper: #f5f0e8;
+    --accent: #c8392b;
+    --muted: #7a7060;
+    --rule: #d4c9b0;
+    --c1: #f7e8c8;
+    --c2: #e8c87a;
+    --c3: #d4903c;
+    --c4: #b85a1e;
+    --c5: #7c2808;
+    --c6: #4a1204;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    padding: 2rem;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(0,0,0,0.04) 27px, rgba(0,0,0,0.04) 28px);
+  }
+
+  .masthead {
+    border-top: 3px solid var(--ink);
+    border-bottom: 1px solid var(--rule);
+    padding: 1rem 0 0.75rem;
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: baseline;
+    gap: 1.5rem;
+  }
+
+  .masthead-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  h1#title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  h1#title span {
+    color: var(--accent);
+  }
+
+  #description {
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .chart-container {
+    position: relative;
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+  }
+
+  #map-svg {
+    flex: 1;
+    display: block;
+    filter: drop-shadow(2px 4px 12px rgba(0,0,0,0.12));
+  }
+
+  .county {
+    stroke: rgba(15,14,12,0.15);
+    stroke-width: 0.3px;
+    transition: opacity 0.15s;
+  }
+
+  .county:hover {
+    stroke: var(--ink);
+    stroke-width: 1.2px;
+    opacity: 0.85;
+    cursor: crosshair;
+  }
+
+  .state-borders {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1px;
+    stroke-linejoin: round;
+  }
+
+  /* Legend */
+  .legend-container {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding-top: 2rem;
+    min-width: 160px;
+  }
+
+  .legend-title {
+    font-size: 0.55rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+  }
+
+  #legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .legend-swatch {
+    width: 22px;
+    height: 22px;
+    border: 1px solid rgba(0,0,0,0.15);
+    flex-shrink: 0;
+  }
+
+  .legend-label {
+    font-size: 0.65rem;
+    color: var(--ink);
+    letter-spacing: 0.05em;
+  }
+
+  /* Tooltip */
+  #tooltip {
+    position: fixed;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 0.6rem 0.9rem;
+    font-size: 0.65rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    z-index: 1000;
+    border-left: 3px solid var(--accent);
+    max-width: 220px;
+    line-height: 1.6;
+  }
+
+  #tooltip.visible { opacity: 1; }
+
+  .tooltip-county { font-weight: 500; font-size: 0.72rem; }
+  .tooltip-state { color: #aaa; margin-bottom: 0.2rem; }
+  .tooltip-edu {
+    color: var(--c2);
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .footnote {
+    margin-top: 1rem;
+    font-size: 0.55rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    border-top: 1px solid var(--rule);
+    padding-top: 0.5rem;
+  }
+
+  @media (max-width: 700px) {
+    .chart-container { flex-direction: column; }
+    .legend-container { flex-direction: row; flex-wrap: wrap; padding-top: 0; min-width: unset; }
+    #legend { flex-direction: row; flex-wrap: wrap; gap: 0.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <span class="masthead-label">Data Dispatch · Vol. IV</span>
+  <h1 id="title">United States <span>Education</span> Atlas</h1>
+</div>
+
+<p id="description">Percentage of adults age 25+ with a bachelor's degree or higher — by county · 2010–2014</p>
+
+<div class="chart-container">
+  <svg id="map-svg"></svg>
+  <div class="legend-container">
+    <div class="legend-title">Bachelor's Degree %</div>
+    <svg id="legend"></svg>
+  </div>
+</div>
+
+<div class="footnote">Source: USDA Economic Research Service · American Community Survey</div>
+
+<div id="tooltip"></div>
+
+<script>
+const EDU_URL = 'https://cdn.freecodecamp.org/testable-projects-fcc/data/choropleth_map/for_user_education.json';
+const COUNTY_URL = 'https://cdn.freecodecamp.org/testable-projects-fcc/data/choropleth_map/counties.json';
+
+const colors = ['#f7e8c8','#e8c87a','#d4903c','#b85a1e','#8c3612','#4a1204'];
+const thresholds = [10, 20, 30, 40, 50];
+
+Promise.all([
+  fetch(EDU_URL).then(r => r.json()),
+  fetch(COUNTY_URL).then(r => r.json())
+]).then(([eduData, us]) => {
+
+  const eduMap = new Map(eduData.map(d => [d.fips, d]));
+
+  const width = 900, height = 580;
+  const svg = d3.select('#map-svg')
+    .attr('viewBox', `0 0 ${width} ${height}`)
+    .attr('width', '100%');
+
+  const path = d3.geoPath();
+
+  const colorScale = d3.scaleThreshold()
+    .domain(thresholds)
+    .range(colors);
+
+  // Draw counties
+  svg.append('g')
+    .selectAll('path')
+    .data(topojson.feature(us, us.objects.counties).features)
+    .join('path')
+      .attr('class', 'county')
+      .attr('d', path)
+      .attr('data-fips', d => d.id)
+      .attr('data-education', d => {
+        const e = eduMap.get(d.id);
+        return e ? e.bachelorsOrHigher : 0;
+      })
+      .attr('fill', d => {
+        const e = eduMap.get(d.id);
+        return e ? colorScale(e.bachelorsOrHigher) : colors[0];
+      })
+      .on('mousemove', function(event, d) {
+        const e = eduMap.get(d.id);
+        if (!e) return;
+        const tip = document.getElementById('tooltip');
+        tip.setAttribute('data-education', e.bachelorsOrHigher);
+        tip.innerHTML = `
+          <div class="tooltip-county">${e.area_name}</div>
+          <div class="tooltip-state">${e.state}</div>
+          <div class="tooltip-edu">${e.bachelorsOrHigher}%</div>
+        `;
+        tip.classList.add('visible');
+        tip.style.left = (event.clientX + 14) + 'px';
+        tip.style.top  = (event.clientY - 36) + 'px';
+      })
+      .on('mouseleave', function() {
+        document.getElementById('tooltip').classList.remove('visible');
+      });
+
+  // State borders
+  svg.append('path')
+    .datum(topojson.mesh(us, us.objects.states, (a, b) => a !== b))
+    .attr('class', 'state-borders')
+    .attr('d', path);
+
+  // Legend (SVG-based for test compatibility)
+  const swatchH = 24, swatchW = 20, gap = 2;
+  const legLabels = ['< 10%', '10–20%', '20–30%', '30–40%', '40–50%', '≥ 50%'];
+  const legSvg = d3.select('#legend')
+    .attr('width', 160)
+    .attr('height', colors.length * (swatchH + gap) + 10);
+
+  const legItems = legSvg.selectAll('g')
+    .data(colors)
+    .join('g')
+    .attr('transform', (d, i) => `translate(0, ${i * (swatchH + gap)})`);
+
+  legItems.append('rect')
+    .attr('width', swatchW)
+    .attr('height', swatchH)
+    .attr('fill', d => d)
+    .attr('stroke', 'rgba(0,0,0,0.15)')
+    .attr('stroke-width', 0.8);
+
+  legItems.append('text')
+    .attr('x', swatchW + 8)
+    .attr('y', swatchH / 2 + 4)
+    .attr('font-size', '10px')
+    .attr('font-family', 'DM Mono, monospace')
+    .attr('fill', '#0f0e0c')
+    .attr('letter-spacing', '0.04em')
+    .text((d, i) => legLabels[i]);
+
+});
+</script>
+</body>
+</html>
